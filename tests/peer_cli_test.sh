@@ -29,20 +29,24 @@ echo "✓ uninstall.sh 语法正确"
 echo "✓ 文件执行权限与软链接校验通过"
 
 echo "=== [2] 原生参数透传测试 ==="
-VER_OUT=$(bash "$REPO_DIR/easytier-cli" --version)
-if echo "$VER_OUT" | grep -q "easytier-cli"; then
-    echo "✓ --version 透传成功: $VER_OUT"
-else
-    echo "✗ --version 透传失败"
-    exit 1
-fi
+if "$REPO_DIR/easytier-cli-bin" --version >/dev/null 2>&1; then
+    VER_OUT=$(bash "$REPO_DIR/easytier-cli" --version)
+    if echo "$VER_OUT" | grep -q "easytier-cli"; then
+        echo "✓ --version 透传成功: $VER_OUT"
+    else
+        echo "✗ --version 透传失败"
+        exit 1
+    fi
 
-HELP_OUT=$(bash "$REPO_DIR/easytier-cli" help)
-if echo "$HELP_OUT" | grep -q "EasyTier Magisk CLI"; then
-    echo "✓ help 引导展示成功"
+    HELP_OUT=$(bash "$REPO_DIR/easytier-cli" help)
+    if echo "$HELP_OUT" | grep -q "EasyTier Magisk CLI"; then
+        echo "✓ help 引导展示成功"
+    else
+        echo "✗ help 引导展示失败"
+        exit 1
+    fi
 else
-    echo "✗ help 引导展示失败"
-    exit 1
+    echo "ℹ 当前宿主架构 ($(uname -m)) 无法直接执行 aarch64 easytier-cli-bin，跳过真机原生执行，改由 Mock 验证透传"
 fi
 
 echo "=== [3] 多实例探测与状态命令测试 ==="
@@ -66,6 +70,14 @@ CMD=""
 GLOBAL=""
 while [ "\$#" -gt 0 ]; do
     case "\$1" in
+        --version|-V)
+            echo "easytier-cli mock"
+            exit 0
+            ;;
+        --help|-h)
+            echo "mock real-cli help"
+            exit 0
+            ;;
         -p|--rpc-portal)
             shift
             PORT="\$1"
@@ -96,6 +108,23 @@ EOF
 
 chmod +x "$MOCK_DIR/easytier-cli-bin" "$MOCK_DIR/easytier-cli"
 touch "$MOCK_DIR/module.prop"
+
+# 验证 --version 与 help 包装器透传
+MOCK_VER_OUT=$(cd "$MOCK_DIR" && bash "$MOCK_DIR/easytier-cli" --version)
+if echo "$MOCK_VER_OUT" | grep -q "easytier-cli"; then
+    echo "✓ Mock --version 透传成功: $MOCK_VER_OUT"
+else
+    echo "✗ Mock --version 透传失败: $MOCK_VER_OUT"
+    exit 1
+fi
+
+MOCK_HELP_OUT=$(cd "$MOCK_DIR" && bash "$MOCK_DIR/easytier-cli" help)
+if echo "$MOCK_HELP_OUT" | grep -q "EasyTier Magisk CLI"; then
+    echo "✓ Mock help 引导展示成功"
+else
+    echo "✗ Mock help 引导展示失败: $MOCK_HELP_OUT"
+    exit 1
+fi
 
 # 测试 peer 多实例输出 (验证 0.0.0.0 被规范化为 127.0.0.1)
 PEER_OUT=$(cd "$MOCK_DIR" && bash "$MOCK_DIR/easytier-cli" peer)

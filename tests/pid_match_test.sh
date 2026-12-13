@@ -24,18 +24,17 @@ else
 fi
 
 # 2. 模拟真实 easytier-core 进程
-MOCK_CONFIG="/tmp/mock_test_net.toml"
+MOCK_CONFIG="$MOCK_DIR/mock_test_net.toml"
 touch "$MOCK_CONFIG"
 
-# 运行一个模拟后台进程，comm 为 easytier-core
+# 复制 ELF shell 二进制为 easytier-core，确保内核设置 /proc/PID/comm 为 easytier-core
 MOCK_BIN="$MOCK_DIR/easytier-core"
-cat << 'EOF' > "$MOCK_BIN"
-#!/bin/sh
-sleep 10
-EOF
+SH_BIN="$(command -v sh)"
+SH_BIN="$(readlink -f "$SH_BIN" 2>/dev/null || echo "$SH_BIN")"
+cp "$SH_BIN" "$MOCK_BIN"
 chmod +x "$MOCK_BIN"
 
-"$MOCK_BIN" -c "$MOCK_CONFIG" &
+"$MOCK_BIN" -c "sleep 5; true # $MOCK_CONFIG" &
 MOCK_PID=$!
 
 # 等待进程启动
@@ -46,6 +45,7 @@ if [ -d "/proc/$MOCK_PID" ]; then
         echo "✓ 成功精准匹配目标 easytier-core 配置"
     else
         echo "✗ 未能匹配 easytier-core 配置"
+        pkill -P "$MOCK_PID" 2>/dev/null || true
         kill "$MOCK_PID" 2>/dev/null || true
         exit 1
     fi
@@ -53,6 +53,7 @@ if [ -d "/proc/$MOCK_PID" ]; then
     # 错误的目标配置不应匹配
     if pid_matches_config "$MOCK_PID" "/tmp/other.toml"; then
         echo "✗ 错误的目标配置不应匹配"
+        pkill -P "$MOCK_PID" 2>/dev/null || true
         kill "$MOCK_PID" 2>/dev/null || true
         exit 1
     else
@@ -66,13 +67,14 @@ if [ -d "/proc/$MOCK_PID" ]; then
         echo "✓ count_core 极速统计正常: $COUNT"
     else
         echo "✗ count_core 统计异常: $COUNT"
+        pkill -P "$MOCK_PID" 2>/dev/null || true
         kill "$MOCK_PID" 2>/dev/null || true
         exit 1
     fi
 fi
 
+pkill -P "$MOCK_PID" 2>/dev/null || true
 kill "$MOCK_PID" 2>/dev/null || true
 wait "$MOCK_PID" 2>/dev/null || true
-rm -f "$MOCK_CONFIG"
 
 echo "=== 全部进程匹配测试通过 ==="
